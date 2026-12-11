@@ -1,0 +1,44 @@
+name: AUREA - Supabase Keep Alive
+
+on:
+  schedule:
+    - cron: '15 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/supabase-keepalive.yml'
+      - 'supabase-adapter.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurea-supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Leer configuracion publica de AUREA
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verificar disponibilidad de la base de datos
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Reutiliza exclusivamente la clave publica del frontend.
+          KEY="$(node -e "const s=require('fs').readFileSync('supabase-adapter.js','utf8');const m=s.match(/publishableKey:\s*['\"](sb_publishable_[A-Za-z0-9_-]+)['\"]/);if(!m)process.exit(1);process.stdout.write(m[1]);")"
+          URL='https://cricjzdizuzvgnmkbnkm.supabase.co'
+
+          # Consulta de solo lectura, sin PIN, sin service_role y sin guardar filas.
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 \
+            --connect-timeout 10 --max-time 30 \
+            --header "apikey: ${KEY}" \
+            --output /dev/null --write-out 'Supabase HTTP %{http_code}\n' \
+            "${URL}/rest/v1/product_categories?select=id&limit=1"
